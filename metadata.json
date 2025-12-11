@@ -1,0 +1,5 @@
+{
+  "name": "TaskFlow",
+  "description": "A smart daily task management system with calendar views, categorized action items, and AI-powered schedule analysis.",
+  "requestFramePermissions": []
+}
