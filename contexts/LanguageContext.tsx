@@ -39,6 +39,10 @@ const translations = {
     analysisError: 'Could not generate analysis.',
     write: 'Write',
     preview: 'Preview',
+    exportData: 'Export Data',
+    importData: 'Import Data',
+    dataLoaded: 'Data imported successfully.',
+    dataError: 'Invalid data file.',
     categories: {
       'New Project': 'New Project',
       'Maintenance': 'Maintenance',
@@ -94,6 +98,10 @@ const translations = {
     analysisError: '无法生成分析结果。',
     write: '编辑',
     preview: '预览',
+    exportData: '导出数据 (JSON)',
+    importData: '导入数据 (JSON)',
+    dataLoaded: '数据导入成功。',
+    dataError: '无效的数据文件。',
     categories: {
       'New Project': '新项目',
       'Maintenance': '维护任务',

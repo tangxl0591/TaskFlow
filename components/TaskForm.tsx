@@ -69,7 +69,11 @@ export const TaskForm: React.FC<TaskFormProps> = ({
       // Reset defaults when opening new form
       setLifeDate(date);
       // Auto select first product if available
-      if (products.length > 0) setSelectedProductId(products[0].id);
+      if (products.length > 0) {
+        setSelectedProductId(products[0].id);
+      } else {
+        setSelectedProductId('');
+      }
     }
   }, [initialData, date, products]);
 
@@ -197,10 +201,11 @@ export const TaskForm: React.FC<TaskFormProps> = ({
                     }}
                     className="flex-1 p-2.5 bg-white border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
                   >
+                     <option value="" disabled>-- Select Product --</option>
                      {products.map(p => (
                        <option key={p.id} value={p.id}>{p.name}</option>
                      ))}
-                     <option value="ADD_NEW">+ Create New Product...</option>
+                     <option value="ADD_NEW" className="text-indigo-600 font-medium">+ Create New Product...</option>
                   </select>
                   {/* Delete Button (Only if there are products and current one is selected) */}
                   {products.length > 0 && selectedProductId && (

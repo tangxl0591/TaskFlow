@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   format, 
   startOfMonth, 
@@ -15,17 +15,12 @@ import {
   isValid
 } from 'date-fns';
 import { zhCN, enUS } from 'date-fns/locale';
-import { ChevronLeft, ChevronRight, LayoutGrid, Calendar as CalendarIcon, Languages, Kanban } from 'lucide-react';
+import { ChevronLeft, ChevronRight, LayoutGrid, Calendar as CalendarIcon, Languages, Kanban, Download, Upload, Database } from 'lucide-react';
 import { Task, Product } from './types';
 import { DayPanel } from './components/DayPanel';
 import { BoardView } from './components/BoardView';
 import { useLanguage } from './contexts/LanguageContext';
-
-const DEFAULT_PRODUCTS: Product[] = [
-  { id: 'prod_1', name: 'Core Platform', color: '#6366f1' }, // Indigo
-  { id: 'prod_2', name: 'Mobile App', color: '#ec4899' },    // Pink
-  { id: 'prod_3', name: 'Legacy System', color: '#f59e0b' }  // Amber
-];
+import { loadData, saveData } from './services/storageService';
 
 const App: React.FC = () => {
   const { language, setLanguage, t } = useLanguage();
@@ -37,33 +32,21 @@ const App: React.FC = () => {
   // Default selected date to today for the right panel
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   
-  const [tasks, setTasks] = useState<Task[]>(() => {
-    try {
-      const saved = localStorage.getItem('taskflow_tasks');
-      return saved ? JSON.parse(saved) : [];
-    } catch (e) {
-      console.error("Failed to load tasks", e);
-      return [];
-    }
-  });
+  // Initialize state directly from File System (Synchronous load ensures no empty flash)
+  const [initialLoad] = useState(() => loadData());
 
-  const [products, setProducts] = useState<Product[]>(() => {
-    try {
-      const saved = localStorage.getItem('taskflow_products');
-      return saved ? JSON.parse(saved) : DEFAULT_PRODUCTS;
-    } catch (e) {
-      return DEFAULT_PRODUCTS;
-    }
-  });
+  const [tasks, setTasks] = useState<Task[]>(initialLoad.tasks);
+  const [products, setProducts] = useState<Product[]>(initialLoad.products);
+
+  // Determine if we are running in Electron to show/hide file path info
+  const isElectron = !!(window as any).require;
 
   // Effects
+  // Save to File System whenever tasks or products change
+  // We use a ref to skip the very first render if needed, but since we load synchronously, it's safe.
   useEffect(() => {
-    localStorage.setItem('taskflow_tasks', JSON.stringify(tasks));
-  }, [tasks]);
-
-  useEffect(() => {
-    localStorage.setItem('taskflow_products', JSON.stringify(products));
-  }, [products]);
+    saveData({ tasks, products });
+  }, [tasks, products]);
 
   // Calendar Logic
   const locale = language === 'zh' ? zhCN : enUS;
@@ -118,8 +101,59 @@ const App: React.FC = () => {
 
   const handleDeleteProduct = (id: string) => {
     setProducts(products.filter(p => p.id !== id));
-    // Optional: Could clear productId from tasks that used this product, 
-    // but keeping it is also fine (it just won't resolve to a name).
+  };
+
+  // --- Data Storage: JSON Export ---
+  const handleExportData = () => {
+    const data = { 
+      version: "1.0",
+      timestamp: new Date().toISOString(),
+      tasks, 
+      products 
+    };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `taskflow_backup_${format(new Date(), 'yyyy-MM-dd_HHmm')}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  // --- Data Storage: JSON Import ---
+  const handleImportData = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    if (!window.confirm(language === 'zh' ? '导入将覆盖当前所有数据，确定继续吗？' : 'Importing will overwrite current data. Continue?')) {
+      event.target.value = '';
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const content = e.target?.result as string;
+        const data = JSON.parse(content);
+        
+        // Basic validation
+        if (Array.isArray(data.tasks) && Array.isArray(data.products)) {
+          setTasks(data.tasks);
+          setProducts(data.products);
+          alert(t('dataLoaded'));
+        } else {
+          throw new Error("Invalid structure");
+        }
+      } catch (err) {
+        console.error(err);
+        alert(t('dataError'));
+      }
+    };
+    reader.readAsText(file);
+    // Reset input so same file can be selected again
+    event.target.value = '';
   };
 
   const nextMonth = () => setCurrentMonth(addMonths(currentMonth, 1));
@@ -203,6 +237,11 @@ const App: React.FC = () => {
                  <LayoutGrid className="w-5 h-5 text-white" />
               </div>
               <h1 className="text-xl font-bold text-gray-900 tracking-tight">{t('appTitle')}</h1>
+              {isElectron && (
+                <span className="ml-3 text-xs text-gray-400 border border-gray-200 rounded px-1.5 py-0.5 hidden md:inline-block" title="Data stored locally">
+                  Local Mode
+                </span>
+              )}
             </div>
             <div className="flex items-center space-x-2 sm:space-x-4">
                
@@ -228,14 +267,34 @@ const App: React.FC = () => {
                   <div className="flex items-center"><div className="w-2 h-2 rounded-full bg-indigo-500 mr-2"></div>{t('work')}</div>
                   <div className="flex items-center"><div className="w-2 h-2 rounded-full bg-emerald-500 mr-2"></div>{t('life')}</div>
                </div>
-               
-               <button 
-                  onClick={() => setLanguage(language === 'en' ? 'zh' : 'en')}
-                  className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors flex items-center space-x-1"
-               >
-                  <Languages className="w-5 h-5" />
-                  <span className="text-sm font-medium hidden sm:inline">{language === 'en' ? 'EN' : '中'}</span>
-               </button>
+
+               {/* Data Management & Language */}
+               <div className="flex items-center space-x-1 ml-2 border-l border-gray-200 pl-3">
+                 <div className="hidden sm:flex items-center text-xs text-gray-400 mr-2 cursor-help" title="Data is auto-saved to disk">
+                    <Database className="w-3 h-3 mr-1" /> JSON
+                 </div>
+                 <button 
+                    onClick={handleExportData}
+                    className="p-2 text-gray-500 hover:text-indigo-600 hover:bg-gray-100 rounded-lg transition-colors"
+                    title={t('exportData')}
+                 >
+                    <Download className="w-5 h-5" />
+                 </button>
+                 <label 
+                    className="p-2 text-gray-500 hover:text-indigo-600 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
+                    title={t('importData')}
+                 >
+                    <Upload className="w-5 h-5" />
+                    <input type="file" hidden onChange={handleImportData} accept=".json" />
+                 </label>
+                 <button 
+                    onClick={() => setLanguage(language === 'en' ? 'zh' : 'en')}
+                    className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors flex items-center space-x-1"
+                 >
+                    <Languages className="w-5 h-5" />
+                    <span className="text-sm font-medium hidden sm:inline">{language === 'en' ? 'EN' : '中'}</span>
+                 </button>
+               </div>
             </div>
           </div>
         </div>
